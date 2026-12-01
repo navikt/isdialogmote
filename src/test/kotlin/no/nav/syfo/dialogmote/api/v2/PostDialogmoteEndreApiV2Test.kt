@@ -414,39 +414,31 @@ class PostDialogmoteEndreApiV2Test {
     }
 
     @Test
-    fun `changes mote when existing behandler fritekst is missing`() = testApplication {
+    fun `returns BadRequest when mote has existing behandler and fritekst is missing`() = testApplication {
         val newDialogmoteDTO = generateNewDialogmoteDTOWithBehandler(ARBEIDSTAKER_FNR)
         val client = client()
         val moteUuid = client.createMote(newDialogmoteDTO)
-
         val response = client.endre(
             moteUuid,
             endreDTO(newDialogmoteDTO, endringBehandler().copy(fritekst = null), tidStedChanged = true),
         )
-        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(HttpStatusCode.BadRequest, response.status)
 
-        val mote = client.getMote()
-        assertEquals("", mote.behandler?.varselList?.first()?.fritekst)
-        assertEquals(newDialogmoteDTO.behandler!!.behandlerRef, mote.behandler?.behandlerRef)
-        assertEquals(1, sentDialogmeldinger.size)
+        assertNoChanges(client, newDialogmoteDTO.behandler!!.behandlerRef)
     }
 
     @Test
-    fun `changes mote when existing behandler fritekst is blank`() = testApplication {
+    fun `returns BadRequest when mote has existing behandler and fritekst is blank`() = testApplication {
         val newDialogmoteDTO = generateNewDialogmoteDTOWithBehandler(ARBEIDSTAKER_FNR)
         val client = client()
         val moteUuid = client.createMote(newDialogmoteDTO)
-
         val response = client.endre(
             moteUuid,
             endreDTO(newDialogmoteDTO, endringBehandler().copy(fritekst = " "), tidStedChanged = true),
         )
-        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(HttpStatusCode.BadRequest, response.status)
 
-        val mote = client.getMote()
-        assertEquals(" ", mote.behandler?.varselList?.first()?.fritekst)
-        assertEquals(newDialogmoteDTO.behandler!!.behandlerRef, mote.behandler?.behandlerRef)
-        assertEquals(1, sentDialogmeldinger.size)
+        assertNoChanges(client, newDialogmoteDTO.behandler!!.behandlerRef)
     }
 
     @Test
