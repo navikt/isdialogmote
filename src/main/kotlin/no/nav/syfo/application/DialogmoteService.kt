@@ -1150,9 +1150,11 @@ class DialogmoteService(
                             dto = behandlerDTO,
                         )
                     }
-                    val fritekst = behandlerDTO.fritekst
-                    require(!fritekst.isNullOrBlank()) { "Failed to change dialogmote: missing fritekst for behandler" }
-                    return EksisterendeBehandler(behandler = currentBehandler, dto = behandlerDTO, fritekst = fritekst)
+                    return EksisterendeBehandler(
+                        behandler = currentBehandler,
+                        dto = behandlerDTO,
+                        fritekst = behandlerDTO.fritekst.orEmpty(),
+                    )
                 }
                 if (behandlerDTO == null) {
                     return IngenBehandler

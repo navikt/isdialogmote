@@ -276,7 +276,13 @@ const val queryGetFerdigstilteReferatWithoutJournalpostBehandler =
     """
         SELECT MOTE_REFERAT.*
         FROM MOTE INNER JOIN MOTE_REFERAT ON (MOTE.ID = MOTE_REFERAT.MOTE_ID)
-                  INNER JOIN MOTEDELTAKER_BEHANDLER ON (MOTE.ID = MOTEDELTAKER_BEHANDLER.MOTE_ID) 
+                  INNER JOIN MOTEDELTAKER_BEHANDLER ON MOTEDELTAKER_BEHANDLER.id = (
+                      SELECT active_behandler.id
+                      FROM MOTEDELTAKER_BEHANDLER active_behandler
+                      WHERE active_behandler.mote_id = MOTE.id
+                      ORDER BY active_behandler.created_at DESC, active_behandler.id DESC
+                      LIMIT 1
+                  )
         WHERE MOTE_REFERAT.journalpost_beh_id IS NULL AND MOTE_REFERAT.ferdigstilt AND MOTEDELTAKER_BEHANDLER.mottar_referat
         ORDER BY MOTE_REFERAT.created_at ASC
         LIMIT 20

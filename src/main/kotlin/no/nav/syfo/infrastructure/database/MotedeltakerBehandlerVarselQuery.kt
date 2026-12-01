@@ -157,7 +157,7 @@ fun DatabaseInterface.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstaker
     }.firstOrNull()
 }
 
-const val queryGetMotedeltakerBehandlerVarselOfTypeForArbeidstakerAndMoteId =
+const val queryGetMotedeltakerBehandlerVarselOfTypeForArbeidstakerAndBehandlerId =
     """
         SELECT MOTEDELTAKER_BEHANDLER_VARSEL.*
         FROM MOTEDELTAKER_BEHANDLER_VARSEL INNER JOIN MOTEDELTAKER_BEHANDLER ON (MOTEDELTAKER_BEHANDLER.id = MOTEDELTAKER_BEHANDLER_VARSEL.motedeltaker_behandler_id)
@@ -165,22 +165,22 @@ const val queryGetMotedeltakerBehandlerVarselOfTypeForArbeidstakerAndMoteId =
                                            INNER JOIN MOTEDELTAKER_ARBEIDSTAKER ON (MOTE.id = MOTEDELTAKER_ARBEIDSTAKER.mote_id)
         WHERE MOTEDELTAKER_BEHANDLER_VARSEL.varseltype = ANY(?)
         AND MOTEDELTAKER_ARBEIDSTAKER.personident = ?
-        AND MOTE.id = ?
+        AND MOTEDELTAKER_BEHANDLER.id = ?
         ORDER BY MOTEDELTAKER_BEHANDLER_VARSEL.created_at DESC, MOTEDELTAKER_BEHANDLER_VARSEL.id DESC
         LIMIT 1
     """
 
-fun DatabaseInterface.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstakerAndMoteId(
+fun DatabaseInterface.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstakerAndBehandlerId(
     varselTypes: List<MotedeltakerVarselType>,
     arbeidstakerPersonIdent: Personident,
-    moteId: Int,
+    motedeltakerBehandlerId: Int,
 ): PMotedeltakerBehandlerVarsel? {
     require(varselTypes.isNotEmpty()) { "varselTypes must not be empty" }
     return this.connection.use { connection ->
-        connection.prepareStatement(queryGetMotedeltakerBehandlerVarselOfTypeForArbeidstakerAndMoteId).use {
+        connection.prepareStatement(queryGetMotedeltakerBehandlerVarselOfTypeForArbeidstakerAndBehandlerId).use {
             it.setArray(1, connection.createArrayOf("varchar", varselTypes.map { type -> type.name }.toTypedArray()))
             it.setString(2, arbeidstakerPersonIdent.value)
-            it.setInt(3, moteId)
+            it.setInt(3, motedeltakerBehandlerId)
             it.executeQuery().toList { toPMotedeltakerBehandlerVarsel() }
         }
     }.firstOrNull()
