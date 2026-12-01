@@ -238,9 +238,9 @@ class PostDialogmoteEndreApiV2Test {
 
         assertEquals(
             listOf(
-                newDialogmoteDTO.behandler!!.behandlerRef to MotedeltakerVarselType.INNKALT.name,
-                newDialogmoteDTO.behandler!!.behandlerRef to MotedeltakerVarselType.AVLYST.name,
                 nyBehandlerRef to MotedeltakerVarselType.INNKALT.name,
+                newDialogmoteDTO.behandler!!.behandlerRef to MotedeltakerVarselType.AVLYST.name,
+                newDialogmoteDTO.behandler!!.behandlerRef to MotedeltakerVarselType.INNKALT.name,
             ),
             behandlerVarsler(moteUuid),
         )
