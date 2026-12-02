@@ -17,7 +17,7 @@ import no.nav.syfo.domain.dialogmote.serialize
 import no.nav.syfo.infrastructure.client.dialogmelding.DialogmeldingClient
 import no.nav.syfo.infrastructure.database.createMotedeltakerBehandlerVarselSvar
 import no.nav.syfo.infrastructure.database.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstakerAndBehandler
-import no.nav.syfo.infrastructure.database.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstakerAndMoteId
+import no.nav.syfo.infrastructure.database.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstakerAndBehandlerId
 import no.nav.syfo.infrastructure.database.getMote
 import no.nav.syfo.infrastructure.database.getMotedeltakerBehandlerVarselOfTypeForArbeidstakerAndUuid
 import org.slf4j.Logger
@@ -214,7 +214,7 @@ class BehandlerVarselService(
 
         val varselNyttTidStedForConversationRef = getBehandlerVarselEndretFromConversationRef(
             arbeidstakerPersonIdent = arbeidstakerPersonIdent,
-            conversationRef = conversationRef
+            conversationRef = conversationRef,
         )
         return varselNyttTidStedForConversationRef
             ?: database.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstakerAndBehandler(
@@ -237,11 +237,11 @@ class BehandlerVarselService(
                 )
             }
 
-        return varselInnkallingForConversationRef?.first?.let { moteId ->
-            database.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstakerAndMoteId(
+        return varselInnkallingForConversationRef?.second?.let { innkalling ->
+            database.getLatestMotedeltakerBehandlerVarselOfTypesForArbeidstakerAndBehandlerId(
                 varselTypes = endretVarselTypes,
                 arbeidstakerPersonIdent = arbeidstakerPersonIdent,
-                moteId = moteId
+                motedeltakerBehandlerId = innkalling.motedeltakerBehandlerId
             )
         }
     }
