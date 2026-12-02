@@ -1,0 +1,1 @@
+UPDATE AVVENT SET is_lukket=true WHERE uuid='53be6326-7979-4c4d-8069-9b01e4610cb1';
