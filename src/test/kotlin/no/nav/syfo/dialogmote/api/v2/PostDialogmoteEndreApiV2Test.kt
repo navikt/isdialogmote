@@ -244,6 +244,8 @@ class PostDialogmoteEndreApiV2Test {
             ),
             behandlerVarsler(moteUuid),
         )
+        assertEquals(false, gammelBehandlerDeltatt(moteUuid))
+        assertEquals(false, gammelBehandlerMottarReferat(moteUuid))
 
         assertEquals(2, sentDialogmeldinger.size)
         val avlysning = sentDialogmeldinger.first()
@@ -500,6 +502,34 @@ class PostDialogmoteEndreApiV2Test {
                 it.executeQuery().use { result ->
                     result.next()
                     result.getInt(1)
+                }
+            }
+        }
+
+    private fun gammelBehandlerDeltatt(moteUuid: String): Boolean =
+        gammelBehandlerFlagg(moteUuid, "deltatt")
+
+    private fun gammelBehandlerMottarReferat(moteUuid: String): Boolean =
+        gammelBehandlerFlagg(moteUuid, "mottar_referat")
+
+    private fun gammelBehandlerFlagg(
+        moteUuid: String,
+        kolonne: String,
+    ): Boolean =
+        database.connection.use { connection ->
+            connection.prepareStatement(
+                """
+                SELECT $kolonne
+                FROM MOTEDELTAKER_BEHANDLER
+                WHERE mote_id = (SELECT id FROM MOTE WHERE uuid = ?)
+                ORDER BY created_at ASC, id ASC
+                LIMIT 1
+                """,
+            ).use {
+                it.setString(1, moteUuid)
+                it.executeQuery().use { result ->
+                    result.next()
+                    result.getBoolean(kolonne)
                 }
             }
         }
