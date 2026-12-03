@@ -560,6 +560,11 @@ class DialogmoteService(
                 varselInnkallingUuid = behandler.findInnkallingVarselUuid()
             }
             is BehandlerEndring.ErstattetBehandler -> {
+                connection.updateMotedeltakerBehandler(
+                    deltakerId = behandlerEndring.gammelBehandler.id,
+                    deltatt = false,
+                    mottarReferat = false,
+                )
                 lagreOgSendGammelBehandlerAvlysning(
                     connection = connection,
                     arbeidstakerPersonIdent = dialogmote.arbeidstaker.personident,
