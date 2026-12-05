@@ -24,7 +24,7 @@ val mockkVersion = "1.14.12"
 val nimbusjosejwtVersion = "10.10"
 val postgresEmbeddedVersion = "2.2.2"
 val postgresVersion = "42.7.14"
-val postgresRuntimeVersion = "17.9.0"
+val postgresRuntimeVersion = "19.0.0"
 val tjenesteSpesifikasjonerGithubVersion = "1.2020.06.11-19.53-1cad83414166"
 
 plugins {
