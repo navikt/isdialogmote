@@ -7,6 +7,7 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
 import io.mockk.*
+import no.nav.syfo.api.dto.AvlysningDTO
 import no.nav.syfo.api.dto.DialogmoteDTO
 import no.nav.syfo.api.dto.EndreDialogmoteDTO
 import no.nav.syfo.api.dto.EndreMoteBegrunnelseBehandlerDTO
@@ -14,11 +15,16 @@ import no.nav.syfo.api.dto.EndreMoteBegrunnelseDTO
 import no.nav.syfo.api.dto.EndreMoteNyBehandlerDTO
 import no.nav.syfo.api.dto.NewDialogmoteDTO
 import no.nav.syfo.api.endpoints.dialogmoteApiMoteEndrePath
+import no.nav.syfo.api.endpoints.dialogmoteApiMoteFerdigstillPath
 import no.nav.syfo.api.endpoints.dialogmoteApiV2Basepath
 import no.nav.syfo.application.BehandlerVarselService
+import no.nav.syfo.application.DialogmeldingService
+import no.nav.syfo.domain.ForesporselType
+import no.nav.syfo.domain.SvarType
 import no.nav.syfo.domain.dialogmote.*
 import no.nav.syfo.infrastructure.client.dialogmelding.DialogmeldingClient
 import no.nav.syfo.infrastructure.database.toList
+import no.nav.syfo.infrastructure.database.getFerdigstilteReferatWithoutJournalpostBehandlerList
 import no.nav.syfo.infrastructure.kafka.behandler.BehandlerDialogmeldingProducer
 import no.nav.syfo.infrastructure.kafka.behandler.KafkaBehandlerDialogmeldingDTO
 import no.nav.syfo.infrastructure.kafka.esyfovarsel.EsyfovarselProducer
@@ -44,6 +50,7 @@ class PostDialogmoteEndreApiV2Test {
         dialogmeldingClient = dialogmeldingClient,
         behandlerDialogmeldingProducer = behandlerDialogmeldingProducer,
     )
+    private val dialogmeldingService = DialogmeldingService(behandlerVarselService)
 
     private val validToken = generateJWTNavIdent(
         externalMockEnvironment.environment.aadAppClient,
@@ -77,6 +84,7 @@ class PostDialogmoteEndreApiV2Test {
         newDialogmoteDTO: NewDialogmoteDTO,
         behandler: EndreMoteBegrunnelseBehandlerDTO?,
         tidStedChanged: Boolean,
+        avlysningTilGammelBehandler: AvlysningDTO? = null,
     ) = EndreDialogmoteDTO(
         sted = if (tidStedChanged) "Et annet sted" else newDialogmoteDTO.tidSted.sted,
         tid = newDialogmoteDTO.tidSted.tid,
@@ -84,6 +92,12 @@ class PostDialogmoteEndreApiV2Test {
         arbeidstaker = begrunnelse("arbeidstaker"),
         arbeidsgiver = begrunnelse("arbeidsgiver"),
         behandler = behandler,
+        avlysningTilGammelBehandler = avlysningTilGammelBehandler,
+    )
+
+    private fun avlysningGammelBehandler() = AvlysningDTO(
+        begrunnelse = "Behandler er endret",
+        avlysning = document("avlysning gammel behandler"),
     )
 
     private fun leggTilBehandler() = EndreMoteBegrunnelseBehandlerDTO(
@@ -199,15 +213,164 @@ class PostDialogmoteEndreApiV2Test {
     }
 
     @Test
-    fun `returns BadRequest when trying to change existing behandler`() = testApplication {
+    fun `replaces existing behandler and cancels old invitation`() = testApplication {
+        val newDialogmoteDTO = generateNewDialogmoteDTOWithBehandler(ARBEIDSTAKER_FNR)
+        val client = client()
+        val moteUuid = client.createMote(newDialogmoteDTO)
+        val gammelInnkallingUuid = client.getMote().behandler!!.varselList.single().uuid
+
+        val response = client.endre(
+            moteUuid,
+            endreDTO(
+                newDialogmoteDTO,
+                leggTilBehandler(),
+                tidStedChanged = false,
+                avlysningTilGammelBehandler = avlysningGammelBehandler(),
+            ),
+        )
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(listOf(MoteendringType.BEHANDLER_ENDRET), endringer(moteUuid))
+
+        val mote = client.getMote()
+        assertEquals(Dialogmote.Status.ENDRET.name, mote.status)
+        assertEquals(nyBehandlerRef, mote.behandler?.behandlerRef)
+        assertEquals(listOf(MotedeltakerVarselType.INNKALT.name), mote.behandler?.varselList?.map { it.varselType })
+
+        assertEquals(
+            listOf(
+                nyBehandlerRef to MotedeltakerVarselType.INNKALT.name,
+                newDialogmoteDTO.behandler!!.behandlerRef to MotedeltakerVarselType.AVLYST.name,
+                newDialogmoteDTO.behandler!!.behandlerRef to MotedeltakerVarselType.INNKALT.name,
+            ),
+            behandlerVarsler(moteUuid),
+        )
+        assertEquals(false, gammelBehandlerDeltatt(moteUuid))
+        assertEquals(false, gammelBehandlerMottarReferat(moteUuid))
+
+        assertEquals(2, sentDialogmeldinger.size)
+        val avlysning = sentDialogmeldinger.first()
+        assertEquals(newDialogmoteDTO.behandler.behandlerRef, avlysning.behandlerRef)
+        assertEquals(DialogmeldingKode.AVLYST.value, avlysning.dialogmeldingKode)
+        assertEquals(gammelInnkallingUuid, avlysning.dialogmeldingRefConversation)
+        assertEquals(gammelInnkallingUuid, avlysning.dialogmeldingRefParent)
+
+        val innkalling = sentDialogmeldinger.last()
+        assertEquals(nyBehandlerRef, innkalling.behandlerRef)
+        assertEquals(DialogmeldingKode.INNKALLING.value, innkalling.dialogmeldingKode)
+        assertEquals(innkalling.dialogmeldingUuid, innkalling.dialogmeldingRefConversation)
+        assertNull(innkalling.dialogmeldingRefParent)
+    }
+
+    @Test
+    fun `returns BadRequest when replacing behandler without avlysning`() = testApplication {
         val newDialogmoteDTO = generateNewDialogmoteDTOWithBehandler(ARBEIDSTAKER_FNR)
         val client = client()
         val moteUuid = client.createMote(newDialogmoteDTO)
 
-        val response = client.endre(moteUuid, endreDTO(newDialogmoteDTO, leggTilBehandler(), tidStedChanged = true))
+        val response = client.endre(
+            moteUuid,
+            endreDTO(newDialogmoteDTO, leggTilBehandler(), tidStedChanged = false),
+        )
         assertEquals(HttpStatusCode.BadRequest, response.status)
 
         assertNoChanges(client, newDialogmoteDTO.behandler!!.behandlerRef)
+    }
+
+    @Test
+    fun `referat journalforing queue contains one row after behandler replacement`() = testApplication {
+        val newDialogmoteDTO = generateNewDialogmoteDTOWithBehandler(ARBEIDSTAKER_FNR)
+        val client = client()
+        val moteUuid = client.createMote(newDialogmoteDTO)
+
+        val replaceResponse = client.endre(
+            moteUuid,
+            endreDTO(
+                newDialogmoteDTO,
+                leggTilBehandler(),
+                tidStedChanged = false,
+                avlysningTilGammelBehandler = avlysningGammelBehandler(),
+            ),
+        )
+        assertEquals(HttpStatusCode.OK, replaceResponse.status)
+
+        val ferdigstillResponse = client.post(
+            "$dialogmoteApiV2Basepath/$moteUuid$dialogmoteApiMoteFerdigstillPath"
+        ) {
+            bearerAuth(validToken)
+            contentType(ContentType.Application.Json)
+            setBody(generateNewReferatDTO())
+        }
+        assertEquals(HttpStatusCode.OK, ferdigstillResponse.status)
+
+        database.connection.use { connection ->
+            connection.prepareStatement(
+                "UPDATE MOTEDELTAKER_BEHANDLER SET mottar_referat = true WHERE mote_id = (SELECT id FROM MOTE WHERE uuid = ?)"
+            ).use {
+                it.setString(1, moteUuid)
+                it.executeUpdate()
+            }
+            connection.commit()
+        }
+
+        assertEquals(1, database.getFerdigstilteReferatWithoutJournalpostBehandlerList().size)
+    }
+
+    @Test
+    fun `svar from old behandler stays in old behandler conversation`() = testApplication {
+        val newDialogmoteDTO = generateNewDialogmoteDTOWithBehandler(ARBEIDSTAKER_FNR)
+        val client = client()
+        val moteUuid = client.createMote(newDialogmoteDTO)
+        val gammelInnkallingUuid = client.getMote().behandler!!.varselList.single().uuid
+
+        assertEquals(
+            HttpStatusCode.OK,
+            client.endre(
+                moteUuid,
+                endreDTO(newDialogmoteDTO, endringBehandler(), tidStedChanged = true),
+            ).status,
+        )
+        val gammeltEndringsvarselUuid = client.getMote().behandler!!.varselList
+            .single { it.varselType == MotedeltakerVarselType.ENDRET.name }.uuid
+
+        assertEquals(
+            HttpStatusCode.OK,
+            client.endre(
+                moteUuid,
+                endreDTO(
+                    newDialogmoteDTO,
+                    leggTilBehandler(),
+                    tidStedChanged = true,
+                    avlysningTilGammelBehandler = avlysningGammelBehandler(),
+                ),
+            ).status,
+        )
+        assertEquals(
+            HttpStatusCode.OK,
+            client.endre(
+                moteUuid,
+                endreDTO(newDialogmoteDTO, endringBehandler(), tidStedChanged = false),
+            ).status,
+        )
+        val nyttEndringsvarselUuid = client.getMote().behandler!!.varselList
+            .single { it.varselType == MotedeltakerVarselType.ENDRET.name }.uuid
+
+        dialogmeldingService.handleDialogmelding(
+            generateKafkaDialogmeldingDTO(
+                msgType = "DIALOG_SVAR",
+                personIdentPasient = ARBEIDSTAKER_FNR,
+                personIdentBehandler = UserConstants.BEHANDLER_FNR,
+                conversationRef = gammelInnkallingUuid,
+                parentRef = UUID.randomUUID().toString(),
+                innkallingMoterespons = generateInnkallingMoterespons(
+                    foresporselType = ForesporselType.ENDRING,
+                    svarType = SvarType.KOMMER,
+                    svarTekst = "Gammel behandler svarer",
+                ),
+            )
+        )
+
+        assertEquals(1, antallSvarForVarsel(gammeltEndringsvarselUuid))
+        assertEquals(0, antallSvarForVarsel(nyttEndringsvarselUuid))
     }
 
     @Test
@@ -257,7 +420,6 @@ class PostDialogmoteEndreApiV2Test {
         val newDialogmoteDTO = generateNewDialogmoteDTOWithBehandler(ARBEIDSTAKER_FNR)
         val client = client()
         val moteUuid = client.createMote(newDialogmoteDTO)
-
         val response = client.endre(
             moteUuid,
             endreDTO(newDialogmoteDTO, endringBehandler().copy(fritekst = null), tidStedChanged = true),
@@ -272,7 +434,6 @@ class PostDialogmoteEndreApiV2Test {
         val newDialogmoteDTO = generateNewDialogmoteDTOWithBehandler(ARBEIDSTAKER_FNR)
         val client = client()
         val moteUuid = client.createMote(newDialogmoteDTO)
-
         val response = client.endre(
             moteUuid,
             endreDTO(newDialogmoteDTO, endringBehandler().copy(fritekst = " "), tidStedChanged = true),
@@ -306,6 +467,70 @@ class PostDialogmoteEndreApiV2Test {
             ).use { ps ->
                 ps.setString(1, moteUuid)
                 ps.executeQuery().toList { MoteendringType.valueOf(getString("type")) }
+            }
+        }
+
+    private fun behandlerVarsler(moteUuid: String): List<Pair<String, String>> =
+        database.connection.use { connection ->
+            connection.prepareStatement(
+                """
+                SELECT mb.behandler_ref, mbv.varseltype
+                FROM MOTEDELTAKER_BEHANDLER mb
+                INNER JOIN MOTEDELTAKER_BEHANDLER_VARSEL mbv ON mbv.motedeltaker_behandler_id = mb.id
+                INNER JOIN MOTE m ON m.id = mb.mote_id
+                WHERE m.uuid = ?
+                ORDER BY mb.id desc, mbv.created_at desc, mbv.id desc
+                """,
+            ).use { ps ->
+                ps.setString(1, moteUuid)
+                ps.executeQuery().toList { getString("behandler_ref") to getString("varseltype") }
+            }
+        }
+
+    private fun antallSvarForVarsel(varselUuid: String): Int =
+        database.connection.use { connection ->
+            connection.prepareStatement(
+                """
+                SELECT COUNT(*)
+                FROM MOTEDELTAKER_BEHANDLER_VARSEL_SVAR svar
+                INNER JOIN MOTEDELTAKER_BEHANDLER_VARSEL varsel
+                    ON varsel.id = svar.motedeltaker_behandler_varsel_id
+                WHERE varsel.uuid = ?
+                """,
+            ).use {
+                it.setString(1, varselUuid)
+                it.executeQuery().use { result ->
+                    result.next()
+                    result.getInt(1)
+                }
+            }
+        }
+
+    private fun gammelBehandlerDeltatt(moteUuid: String): Boolean =
+        gammelBehandlerFlagg(moteUuid, "deltatt")
+
+    private fun gammelBehandlerMottarReferat(moteUuid: String): Boolean =
+        gammelBehandlerFlagg(moteUuid, "mottar_referat")
+
+    private fun gammelBehandlerFlagg(
+        moteUuid: String,
+        kolonne: String,
+    ): Boolean =
+        database.connection.use { connection ->
+            connection.prepareStatement(
+                """
+                SELECT $kolonne
+                FROM MOTEDELTAKER_BEHANDLER
+                WHERE mote_id = (SELECT id FROM MOTE WHERE uuid = ?)
+                ORDER BY created_at ASC, id ASC
+                LIMIT 1
+                """,
+            ).use {
+                it.setString(1, moteUuid)
+                it.executeQuery().use { result ->
+                    result.next()
+                    result.getBoolean(kolonne)
+                }
             }
         }
 
