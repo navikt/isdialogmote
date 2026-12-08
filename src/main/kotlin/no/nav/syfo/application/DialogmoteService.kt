@@ -1074,6 +1074,49 @@ class DialogmoteService(
         return moteDeltagerArbeidsgiverVarsel ?: ferdigReferat!!
     }
 
+    suspend fun generateBrevPdf(
+        callId: String,
+        brevUuid: UUID,
+        varselType: MotedeltakerVarselType,
+        document: List<DocumentComponentDTO>,
+        datoSendt: LocalDateTime,
+        mottakerNavn: String? = null,
+        mottakerFodselsnummer: String? = null,
+    ): ByteArray {
+        check(document.isNotEmpty()) { "Cannot generate PDF for brev with uuid=$brevUuid: document is empty" }
+
+        val pdf = when (varselType) {
+            MotedeltakerVarselType.INNKALT -> pdfGenClient.pdfInnkalling(
+                callId = callId,
+                mottakerNavn = mottakerNavn,
+                mottakerFodselsnummer = mottakerFodselsnummer,
+                pdfContent = document,
+                datoSendt = datoSendt,
+            )
+            MotedeltakerVarselType.AVLYST -> pdfGenClient.pdfAvlysning(
+                callId = callId,
+                mottakerNavn = mottakerNavn,
+                mottakerFodselsnummer = mottakerFodselsnummer,
+                pdfContent = document,
+                datoSendt = datoSendt,
+            )
+            MotedeltakerVarselType.NYTT_TID_STED,
+            MotedeltakerVarselType.ENDRET -> pdfGenClient.pdfEndringTidSted(
+                callId = callId,
+                mottakerNavn = mottakerNavn,
+                mottakerFodselsnummer = mottakerFodselsnummer,
+                pdfContent = document,
+                datoSendt = datoSendt,
+            )
+            MotedeltakerVarselType.REFERAT -> pdfGenClient.pdfReferat(
+                callId = callId,
+                pdfContent = document,
+                datoSendt = datoSendt,
+            )
+        }
+        return pdf ?: throw RuntimeException("Failed to generate PDF for brev with uuid=$brevUuid")
+    }
+
     private suspend fun isDigitalVarselEnabled(
         personident: Personident,
         token: String,

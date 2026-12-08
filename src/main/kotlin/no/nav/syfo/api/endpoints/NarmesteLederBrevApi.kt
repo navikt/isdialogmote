@@ -8,16 +8,20 @@ import no.nav.syfo.api.*
 import no.nav.syfo.api.authentication.personident
 import no.nav.syfo.application.DialogmoteService
 import no.nav.syfo.application.DialogmotedeltakerService
-import no.nav.syfo.application.IPdfRepository
 import no.nav.syfo.application.NarmesteLederAccessService
 import no.nav.syfo.domain.NarmesteLederResponsDTO
 import no.nav.syfo.domain.PdfContent
 import no.nav.syfo.domain.Personident
 import no.nav.syfo.domain.dialogmote.Dialogmote
 import no.nav.syfo.domain.dialogmote.DialogmoteSvarType
+import no.nav.syfo.domain.dialogmote.DialogmotedeltakerArbeidsgiverVarsel
+import no.nav.syfo.domain.dialogmote.MotedeltakerVarselType
+import no.nav.syfo.domain.dialogmote.NarmesteLederBrev
+import no.nav.syfo.domain.dialogmote.Referat
 import no.nav.syfo.domain.dialogmote.toNarmesteLederBrevDTOList
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import java.time.LocalDateTime
 import java.util.*
 
 private val log: Logger = LoggerFactory.getLogger("no.nav.syfo")
@@ -32,7 +36,6 @@ fun Route.registerNarmestelederBrevApi(
     dialogmoteService: DialogmoteService,
     dialogmotedeltakerService: DialogmotedeltakerService,
     narmesteLederAccessService: NarmesteLederAccessService,
-    pdfRepository: IPdfRepository,
 ) {
     route(narmesteLederBrevApiBasePath) {
         get {
@@ -101,8 +104,15 @@ fun Route.registerNarmestelederBrevApi(
                     narmesteLederPersonIdentNumber = narmesteLederPersonIdent
                 )
 
-                if (hasAccessToBrev && brev.pdfId != null && !isBrevExpired) {
-                    val pdf = pdfRepository.getPdf(brev.pdfId!!).pdf
+                if (hasAccessToBrev && !isBrevExpired) {
+                    val (varselType, datoSendt) = brev.varselTypeAndDatoSendt()
+                    val pdf = dialogmoteService.generateBrevPdf(
+                        callId = callId,
+                        brevUuid = brevUuid,
+                        varselType = varselType,
+                        document = brev.document,
+                        datoSendt = datoSendt,
+                    )
                     call.respond(PdfContent(pdf))
                 } else {
                     val accessDeniedMessage = "Denied access to pdf for brev with uuid $brevUuid"
@@ -203,3 +213,10 @@ fun Route.registerNarmestelederBrevApi(
         }
     }
 }
+
+private fun NarmesteLederBrev.varselTypeAndDatoSendt(): Pair<MotedeltakerVarselType, LocalDateTime> =
+    when (this) {
+        is DialogmotedeltakerArbeidsgiverVarsel -> varselType to createdAt
+        is Referat -> MotedeltakerVarselType.REFERAT to updatedAt
+        else -> throw IllegalStateException("Unsupported NarmesteLederBrev type: ${this::class.simpleName}")
+    }
