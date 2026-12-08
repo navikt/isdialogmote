@@ -26,12 +26,14 @@ class PdfGenClient(
         mottakerNavn: String? = null,
         mottakerFodselsnummer: String? = null,
         pdfContent: List<DocumentComponentDTO>,
+        datoSendt: LocalDateTime = LocalDateTime.now(),
     ): ByteArray? {
         return getPdf(
             callId = callId,
             mottakerNavn = mottakerNavn,
             mottakerFodselsnummer = mottakerFodselsnummer,
             pdfContent = pdfContent,
+            datoSendt = datoSendt,
             pdfUrl = "$pdfGenBaseUrl$AVLYSNING_PATH",
         )
     }
@@ -41,12 +43,14 @@ class PdfGenClient(
         mottakerNavn: String? = null,
         mottakerFodselsnummer: String? = null,
         pdfContent: List<DocumentComponentDTO>,
+        datoSendt: LocalDateTime = LocalDateTime.now(),
     ): ByteArray? {
         return getPdf(
             callId = callId,
             mottakerNavn = mottakerNavn,
             mottakerFodselsnummer = mottakerFodselsnummer,
             pdfContent = pdfContent,
+            datoSendt = datoSendt,
             pdfUrl = "$pdfGenBaseUrl$ENDRING_TIDSTED_PATH",
         )
     }
@@ -56,12 +60,14 @@ class PdfGenClient(
         mottakerNavn: String? = null,
         mottakerFodselsnummer: String? = null,
         pdfContent: List<DocumentComponentDTO>,
+        datoSendt: LocalDateTime = LocalDateTime.now(),
     ): ByteArray? {
         return getPdf(
             callId = callId,
             mottakerNavn = mottakerNavn,
             mottakerFodselsnummer = mottakerFodselsnummer,
             pdfContent = pdfContent,
+            datoSendt = datoSendt,
             pdfUrl = "$pdfGenBaseUrl$INNKALLING_PATH",
         )
     }
@@ -69,12 +75,14 @@ class PdfGenClient(
     suspend fun pdfReferat(
         callId: String,
         pdfContent: List<DocumentComponentDTO>,
+        datoSendt: LocalDateTime = LocalDateTime.now(),
     ): ByteArray? {
         return getPdf(
             callId = callId,
             mottakerNavn = null,
             mottakerFodselsnummer = null,
             pdfContent = pdfContent,
+            datoSendt = datoSendt,
             pdfUrl = "$pdfGenBaseUrl$REFERAT_PATH",
         )
     }
@@ -84,6 +92,7 @@ class PdfGenClient(
         mottakerNavn: String?,
         mottakerFodselsnummer: String?,
         pdfContent: List<DocumentComponentDTO>,
+        datoSendt: LocalDateTime,
         pdfUrl: String,
     ): ByteArray? {
         return try {
@@ -91,7 +100,7 @@ class PdfGenClient(
                 DialogmoteHendelsePdfContent(
                     mottakerNavn = mottakerNavn,
                     mottakerFodselsnummer = mottakerFodselsnummer,
-                    datoSendt = LocalDateTime.now().toReadableString(),
+                    datoSendt = datoSendt.toReadableString(),
                     documentComponents = pdfContent.sanitizeForPdfGen(),
                 )
             val response: HttpResponse = httpClient.post(pdfUrl) {

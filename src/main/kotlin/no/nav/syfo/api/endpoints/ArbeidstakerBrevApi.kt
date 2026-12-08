@@ -9,15 +9,19 @@ import no.nav.syfo.api.callIdArgument
 import no.nav.syfo.api.getCallId
 import no.nav.syfo.domain.ArbeidstakerResponsDTO
 import no.nav.syfo.domain.PdfContent
+import no.nav.syfo.domain.dialogmote.ArbeidstakerBrev
 import no.nav.syfo.domain.dialogmote.Dialogmote
+import no.nav.syfo.domain.dialogmote.DialogmotedeltakerArbeidstakerVarsel
+import no.nav.syfo.domain.dialogmote.MotedeltakerVarselType
+import no.nav.syfo.domain.dialogmote.Referat
 import no.nav.syfo.infrastructure.client.pdl.PdlClient
 import no.nav.syfo.domain.dialogmote.DialogmoteSvarType
 import no.nav.syfo.domain.dialogmote.toArbeidstakerBrevDTOList
 import no.nav.syfo.application.DialogmoteService
 import no.nav.syfo.application.DialogmotedeltakerService
-import no.nav.syfo.application.IPdfRepository
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import java.time.LocalDateTime
 import java.util.*
 
 private val log: Logger = LoggerFactory.getLogger("no.nav.syfo")
@@ -32,7 +36,6 @@ fun Route.registerArbeidstakerBrevApi(
     dialogmoteService: DialogmoteService,
     dialogmotedeltakerService: DialogmotedeltakerService,
     pdlClient: PdlClient,
-    pdfRepository: IPdfRepository,
 ) {
     route(arbeidstakerBrevApiPath) {
         get {
@@ -78,8 +81,18 @@ fun Route.registerArbeidstakerBrevApi(
                 )
 
                 val hasAccessToBrev = allPersonIdents.contains(motedeltakerArbeidstaker.personident)
-                if (hasAccessToBrev && brev.pdfId != null) {
-                    val pdf = pdfRepository.getPdf(brev.pdfId!!).pdf
+                if (hasAccessToBrev) {
+                    val (varselType, datoSendt) = brev.varselTypeAndDatoSendt()
+                    val isReferat = varselType == MotedeltakerVarselType.REFERAT
+                    val pdf = dialogmoteService.generateBrevPdf(
+                        callId = callId,
+                        brevUuid = brevUuid,
+                        varselType = varselType,
+                        document = brev.document,
+                        datoSendt = datoSendt,
+                        mottakerNavn = if (isReferat) null else pdlClient.navn(motedeltakerArbeidstaker.personident),
+                        mottakerFodselsnummer = if (isReferat) null else motedeltakerArbeidstaker.personident.value,
+                    )
                     call.respond(PdfContent(pdf))
                 } else {
                     val accessDeniedMessage = "Denied access to pdf for brev with uuid $brevUuid"
@@ -176,3 +189,10 @@ fun Route.registerArbeidstakerBrevApi(
         }
     }
 }
+
+private fun ArbeidstakerBrev.varselTypeAndDatoSendt(): Pair<MotedeltakerVarselType, LocalDateTime> =
+    when (this) {
+        is DialogmotedeltakerArbeidstakerVarsel -> varselType to createdAt
+        is Referat -> MotedeltakerVarselType.REFERAT to updatedAt
+        else -> throw IllegalStateException("Unsupported ArbeidstakerBrev type: ${this::class.simpleName}")
+    }
