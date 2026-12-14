@@ -20,6 +20,7 @@ import no.nav.syfo.domain.dialogmote.DialogmoteSvarType
 import no.nav.syfo.domain.dialogmote.MotedeltakerVarselType
 import no.nav.syfo.application.DialogmotedeltakerService
 import no.nav.syfo.application.DialogmotestatusService
+import no.nav.syfo.infrastructure.database.getMotedeltakerArbeidsgiverVarsel
 import no.nav.syfo.infrastructure.database.repository.MoteStatusEndretRepository
 import no.nav.syfo.infrastructure.kafka.esyfovarsel.EsyfovarselProducer
 import no.nav.syfo.infrastructure.kafka.esyfovarsel.NarmesteLederHendelse
@@ -30,6 +31,7 @@ import no.nav.syfo.testhelper.UserConstants.NARMESTELEDER_FNR_2
 import no.nav.syfo.testhelper.UserConstants.OTHER_VIRKSOMHETSNUMMER_HAS_NARMESTELEDER
 import no.nav.syfo.testhelper.UserConstants.VEILEDER_IDENT
 import no.nav.syfo.testhelper.generator.*
+import no.nav.syfo.testhelper.mock.narmesteLeder
 import no.nav.syfo.testhelper.mock.pdfInnkalling
 import no.nav.syfo.testhelper.mock.pdfReferat
 import org.junit.jupiter.api.*
@@ -242,6 +244,9 @@ class NarmesteLederBrevTest {
                     val pdfContent = bodyAsChannel().toByteArray()
                     assertArrayEquals(pdfInnkalling, pdfContent)
                 }
+
+                val storedVarsel = database.getMotedeltakerArbeidsgiverVarsel(UUID.fromString(uuid)).first()
+                assertEquals(narmesteLeder.narmesteLederNavn, storedVarsel.mottakerNavn)
 
                 val urlMoteUUIDReferat =
                     "$dialogmoteApiV2Basepath/$createdDialogmoteUUID$dialogmoteApiMoteFerdigstillPath"

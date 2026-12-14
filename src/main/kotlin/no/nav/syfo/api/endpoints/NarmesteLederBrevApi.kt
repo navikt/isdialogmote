@@ -112,6 +112,7 @@ fun Route.registerNarmestelederBrevApi(
                         varselType = varselType,
                         document = brev.document,
                         datoSendt = datoSendt,
+                        mottakerNavn = (brev as? DialogmotedeltakerArbeidsgiverVarsel)?.mottakerNavn,
                     )
                     call.respond(PdfContent(pdf))
                 } else {

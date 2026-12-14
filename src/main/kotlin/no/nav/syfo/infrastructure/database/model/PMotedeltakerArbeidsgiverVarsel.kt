@@ -20,6 +20,7 @@ data class PMotedeltakerArbeidsgiverVarsel(
     val lestDato: LocalDateTime?,
     val fritekst: String,
     val document: List<DocumentComponentDTO>,
+    val mottakerNavn: String?,
     val svarType: String?,
     val svarTekst: String?,
     val svarTidspunkt: LocalDateTime?,
@@ -39,6 +40,7 @@ fun PMotedeltakerArbeidsgiverVarsel.toDialogmotedeltakerArbeidsgiverVarsel() =
         lestDatoArbeidsgiver = this.lestDato,
         fritekst = this.fritekst,
         document = this.document,
+        mottakerNavn = this.mottakerNavn,
         svarType = this.svarType?.let {
             DialogmoteSvarType.valueOf(this.svarType)
         },

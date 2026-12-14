@@ -714,6 +714,7 @@ class DialogmoteService(
             fritekst = fritekstArbeidsgiver,
             sendAltinn = narmesteLeder == null,
             document = documentArbeidsgiver,
+            mottakerNavn = narmesteLeder?.narmesteLederNavn ?: narmesteLeder?.virksomhetsnavn,
         )
         val behandlerVarselIdPair = behandlerId?.let {
             val (pdfBehandlerId, _) = pdfRepository.createPdf(
