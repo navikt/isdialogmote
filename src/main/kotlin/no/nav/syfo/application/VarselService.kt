@@ -27,6 +27,7 @@ class VarselService(
     private val log: Logger = LoggerFactory.getLogger(VarselService::class.java)
 
     suspend fun sendVarsel(
+        dialogmoteId: Int,
         varselType: MotedeltakerVarselType,
         isDigitalVarselEnabledForArbeidstaker: Boolean,
         arbeidstakerPersonIdent: Personident,
@@ -62,7 +63,8 @@ class VarselService(
             if (manglerNarmesteLeder) eregClient.organisasjonVirksomhetsnavn(virksomhetsnummer) else null
 
         dokumentportenClient.sendDocument(
-            DokumentportenDocumentRequestDTO.create(
+            dialogmoteId = dialogmoteId,
+            document = DokumentportenDocumentRequestDTO.create(
                 reference = virksomhetsbrevId,
                 virksomhetsnummer = virksomhetsnummer,
                 virksomhetsnavn = virksomhetsnavn,
