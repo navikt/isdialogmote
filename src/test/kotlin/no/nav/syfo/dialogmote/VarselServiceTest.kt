@@ -80,6 +80,7 @@ class VarselServiceTest {
 
         runBlocking {
             varselService.sendVarsel(
+                dialogmoteId = 123,
                 varselType = MotedeltakerVarselType.INNKALT,
                 isDigitalVarselEnabledForArbeidstaker = false,
                 arbeidstakerPersonIdent = UserConstants.ARBEIDSTAKER_FNR,
@@ -102,7 +103,7 @@ class VarselServiceTest {
             )
 
             val documentSlot = slot<DokumentportenDocumentRequestDTO>()
-            coVerify(exactly = 1) { dokumentportenClient.sendDocument(capture(documentSlot), "token", "callId") }
+            coVerify(exactly = 1) { dokumentportenClient.sendDocument(123, capture(documentSlot), "token", "callId") }
             val document = documentSlot.captured
             assertEquals(virksomhetsbrevId, document.documentId)
             assertEquals(VIRKSOMHETSNUMMER_HAS_NARMESTELEDER.value, document.orgNumber)
@@ -136,6 +137,7 @@ class VarselServiceTest {
 
         runBlocking {
             varselService.sendVarsel(
+                dialogmoteId = 123,
                 varselType = MotedeltakerVarselType.INNKALT,
                 isDigitalVarselEnabledForArbeidstaker = false,
                 arbeidstakerPersonIdent = UserConstants.ARBEIDSTAKER_FNR,
@@ -158,7 +160,7 @@ class VarselServiceTest {
             )
 
             val documentSlot = slot<DokumentportenDocumentRequestDTO>()
-            coVerify(exactly = 1) { dokumentportenClient.sendDocument(capture(documentSlot), "token", "callId") }
+            coVerify(exactly = 1) { dokumentportenClient.sendDocument(123, capture(documentSlot), "token", "callId") }
             val document = documentSlot.captured
             assertEquals(virksomhetsbrevId, document.documentId)
             assertEquals(VIRKSOMHETSNUMMER_NO_NARMESTELEDER.value, document.orgNumber)
@@ -177,6 +179,7 @@ class VarselServiceTest {
 
         runBlocking {
             varselService.sendVarsel(
+                dialogmoteId = 123,
                 varselType = MotedeltakerVarselType.INNKALT,
                 isDigitalVarselEnabledForArbeidstaker = false,
                 arbeidstakerPersonIdent = UserConstants.ARBEIDSTAKER_FNR,
@@ -198,7 +201,7 @@ class VarselServiceTest {
                 callId = "callId",
             )
 
-            coVerify(exactly = 1) { dokumentportenClient.sendDocument(any(), any(), any()) }
+            coVerify(exactly = 1) { dokumentportenClient.sendDocument(123, any(), any(), any()) }
             verify(exactly = 0) { narmesteLederVarselService.sendVarsel(any(), any(), any()) }
         }
     }

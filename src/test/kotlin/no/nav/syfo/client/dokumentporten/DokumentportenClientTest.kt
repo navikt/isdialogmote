@@ -1,5 +1,8 @@
 package no.nav.syfo.client.dokumentporten
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.mockk.mockk
 import java.util.*
@@ -13,6 +16,7 @@ import no.nav.syfo.testhelper.ExternalMockEnvironment
 import no.nav.syfo.testhelper.UserConstants
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.slf4j.LoggerFactory
 
 class DokumentportenClientTest {
     fun dokumentportenDocument(orgNumber: String) = DokumentportenDocumentRequestDTO(
@@ -40,6 +44,7 @@ class DokumentportenClientTest {
     fun `sends document successfully`() {
         runTest {
             dokumentportenClient.sendDocument(
+                dialogmoteId = 123,
                 document = dokumentportenDocument(UserConstants.VIRKSOMHETSNUMMER_HAS_NARMESTELEDER.value),
                 token = "token",
                 callId = "callId"
@@ -49,17 +54,32 @@ class DokumentportenClientTest {
 
     @Test
     fun `throws DokumentportenClientException when API returns error`() = runTest {
-        val exception = assertThrows<DokumentportenClient.DokumentportenClientException> {
-            dokumentportenClient.sendDocument(
-                document = dokumentportenDocument(UserConstants.VIRKSOMHETSNUMMER_DOKUMENTPORTEN_FAILS.value),
-                token = "token",
-                callId = "callId"
+        val document = dokumentportenDocument(UserConstants.VIRKSOMHETSNUMMER_DOKUMENTPORTEN_FAILS.value)
+        val logger = LoggerFactory.getLogger(DokumentportenClient::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            val exception = assertThrows<DokumentportenClient.DokumentportenClientException> {
+                dokumentportenClient.sendDocument(
+                    dialogmoteId = 123,
+                    document = document,
+                    token = "token",
+                    callId = "callId"
+                )
+            }
+            assertContains(
+                exception.message ?: "",
+                "500 Internal Server Error"
             )
+            assertContains(exception.message ?: "", "dialogmoteId: 123")
+            assertContains(exception.message ?: "", "documentId: ${document.documentId}")
+            val error = appender.list.single { it.level == ch.qos.logback.classic.Level.ERROR }
+            assertContains(error.formattedMessage, "dialogmoteId=123")
+            assertContains(error.formattedMessage, "documentId=${document.documentId}")
+        } finally {
+            logger.detachAppender(appender)
+            appender.stop()
         }
-        assertContains(
-            exception.message ?: "",
-            "500 Internal Server Error"
-        )
     }
 
     @Test
