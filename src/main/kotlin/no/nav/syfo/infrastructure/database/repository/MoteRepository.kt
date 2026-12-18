@@ -65,63 +65,17 @@ class MoteRepository(private val database: DatabaseInterface) : IMoteRepository 
             connection.getBehandler(moteId)
         }
 
-    override fun getMoterFor(personident: Personident): List<Dialogmote> =
-        database.connection.use { connection ->
-            val dialogmoter = connection.prepareStatement(GET_DIALOGMOTER_FOR_PERSONIDENT_QUERY).use {
-                it.setString(1, personident.value)
-                it.executeQuery().toList { toPDialogmote() }
-            }
-            return dialogmoter.map { dialogmote ->
-                connection.extendDialogmoteRelations(dialogmote)
-            }
-        }
+    override fun getMoterForPersonident(personident: Personident): List<Dialogmote> =
+        getMoter(GET_DIALOGMOTER_FOR_PERSONIDENT_QUERY, personident.value)
 
-    private fun Connection.extendDialogmoteRelations(dialogmote: PDialogmote): Dialogmote {
-        val arbeidstaker = this.getMotedeltakerArbeidstaker(dialogmote.id)
-        val arbeidsgiver = this.getMotedeltakerArbeidsgiver(dialogmote.id)
-        val tidSted = this.getTidSted(dialogmote.id)
-
-        return dialogmote.toDialogmote(
-            dialogmotedeltakerArbeidstaker = arbeidstaker,
-            dialogmotedeltakerArbeidsgiver = arbeidsgiver,
-            dialogmotedeltakerBehandler = this.getBehandler(dialogmote.id),
-            dialogmoteTidStedList = tidSted.map { it.toDialogmoteTidSted() },
-            referatList = this.getReferater(dialogmote.id, arbeidstaker.id, arbeidsgiver.id)
-        )
-    }
-
-    override fun getDialogmoteList(enhetNr: EnhetNr): List<Dialogmote> =
-        database.connection.use { connection ->
-            val dialogmoter = connection.prepareStatement(GET_DIALOGMOTER_FOR_ENHET).use {
-                it.setString(1, enhetNr.value)
-                it.executeQuery().toList { toPDialogmote() }
-            }
-            dialogmoter.map { dialogmote ->
-                connection.extendDialogmoteRelations(dialogmote)
-            }
-        }
+    override fun getMoterForEnhet(enhetNr: EnhetNr): List<Dialogmote> =
+        getMoter(GET_DIALOGMOTER_FOR_ENHET, enhetNr.value)
 
     override fun getUnfinishedMoterForEnhet(enhetNr: EnhetNr): List<Dialogmote> =
-        database.connection.use { connection ->
-            val dialogmoter = connection.prepareStatement(GET_UNFINISHED_MOTER_FOR_ENHET).use {
-                it.setString(1, enhetNr.value)
-                it.executeQuery().toList { toPDialogmote() }
-            }
-            dialogmoter.map { dialogmote ->
-                connection.extendDialogmoteRelations(dialogmote)
-            }
-        }
+        getMoter(GET_UNFINISHED_MOTER_FOR_ENHET, enhetNr.value)
 
     override fun getUnfinishedMoterForVeileder(veilederIdent: String): List<Dialogmote> =
-        database.connection.use { connection ->
-            val dialogmoter = connection.prepareStatement(GET_UNFINISHED_MOTER_FOR_VEILEDER).use {
-                it.setString(1, veilederIdent)
-                it.executeQuery().toList { toPDialogmote() }
-            }
-            dialogmoter.map { dialogmote ->
-                connection.extendDialogmoteRelations(dialogmote)
-            }
-        }
+        getMoter(GET_UNFINISHED_MOTER_FOR_VEILEDER, veilederIdent)
 
     override fun getMotedeltakerArbeidstaker(moteId: Int): DialogmotedeltakerArbeidstaker =
         database.connection.use { connection ->
@@ -229,10 +183,102 @@ class MoteRepository(private val database: DatabaseInterface) : IMoteRepository 
                 it.setTimestamp(1, Timestamp.from(cutoff.toInstantOslo()))
                 it.executeQuery().toList { toPDialogmote() }
             }
-            dialogmoter.map { dialogmote ->
-                connection.extendDialogmoteRelations(dialogmote)
-            }
+            connection.loadDialogmoteRelations(dialogmoter)
         }
+
+    private fun Connection.extendDialogmoteRelations(dialogmote: PDialogmote): Dialogmote {
+        val arbeidstaker = this.getMotedeltakerArbeidstaker(dialogmote.id)
+        val arbeidsgiver = this.getMotedeltakerArbeidsgiver(dialogmote.id)
+        val tidSted = this.getTidSted(dialogmote.id)
+
+        return dialogmote.toDialogmote(
+            dialogmotedeltakerArbeidstaker = arbeidstaker,
+            dialogmotedeltakerArbeidsgiver = arbeidsgiver,
+            dialogmotedeltakerBehandler = this.getBehandler(dialogmote.id),
+            dialogmoteTidStedList = tidSted.map { it.toDialogmoteTidSted() },
+            referatList = this.getReferater(dialogmote.id, arbeidstaker.id, arbeidsgiver.id)
+        )
+    }
+
+    private fun getMoter(query: String, parameter: String): List<Dialogmote> =
+        database.connection.use { connection ->
+            val dialogmoter = connection.prepareStatement(query).use {
+                it.setString(1, parameter)
+                it.executeQuery().toList { toPDialogmote() }
+            }
+            connection.loadDialogmoteRelations(dialogmoter)
+        }
+
+    private fun Connection.loadDialogmoteRelations(dialogmoter: List<PDialogmote>): List<Dialogmote> {
+        if (dialogmoter.isEmpty()) return emptyList()
+
+        val moteIds = dialogmoter.map { it.id }
+        val arbeidstakere = queryByIds(GET_ARBEIDSTAKERE_FOR_MOTER, moteIds) { toPMotedeltakerArbeidstaker() }
+            .groupBy { it.moteId }
+        val arbeidsgivere = queryByIds(GET_ARBEIDSGIVERE_FOR_MOTER, moteIds) { toPMotedeltakerArbeidsgiver() }
+            .groupBy { it.moteId }
+        val behandlere = queryByIds(GET_AKTIVE_BEHANDLERE_FOR_MOTER, moteIds) { toPMotedeltakerBehandler() }
+            .associateBy { it.moteId }
+        val tidSteder = queryByIds(GET_TID_STED_FOR_MOTER, moteIds) { toPTidSted() }
+            .groupBy { it.moteId }
+        val referater = queryByIds(GET_REFERATER_FOR_MOTER, moteIds) { toPReferat() }
+            .groupBy { it.moteId }
+
+        val arbeidstakerVarsler =
+            queryByIds(GET_VARSLER_FOR_ARBEIDSTAKERE, arbeidstakere.values.map { it.single().id }) {
+                toPMotedeltakerArbeidstakerVarsel()
+            }.groupBy { it.motedeltakerArbeidstakerId }
+        val arbeidsgiverVarsler =
+            queryByIds(GET_VARSLER_FOR_ARBEIDSGIVERE, arbeidsgivere.values.map { it.single().id }) {
+                toPMotedeltakerArbeidsgiverVarsel()
+            }.groupBy { it.motedeltakerArbeidsgiverId }
+        val behandlerVarsler = queryByIds(GET_VARSLER_FOR_BEHANDLERE, behandlere.values.map { it.id }) {
+            toPMotedeltakerBehandlerVarsel()
+        }.groupBy { it.motedeltakerBehandlerId }
+        val behandlerSvar = queryByIds(GET_SVAR_FOR_BEHANDLERVARSLER, behandlerVarsler.values.flatten().map { it.id }) {
+            toPMotedeltakerBehandlerVarselSvar()
+        }.groupBy { it.motedeltakerBehandlerVarselId }
+        val andreDeltakere = queryByIds(GET_ANDRE_DELTAKERE_FOR_REFERATER, referater.values.flatten().map { it.id }) {
+            toPMotedeltakerAnnen()
+        }.groupBy { it.moteReferatId }
+
+        return dialogmoter.map { mote ->
+            val arbeidstaker = arbeidstakere[mote.id].orEmpty().single()
+            val arbeidsgiver = arbeidsgivere[mote.id].orEmpty().single()
+            return@map mote.toDialogmote(
+                dialogmotedeltakerArbeidstaker = arbeidstaker.toDialogmotedeltakerArbeidstaker(arbeidstakerVarsler[arbeidstaker.id].orEmpty()),
+                dialogmotedeltakerArbeidsgiver = arbeidsgiver.toDialogmotedeltakerArbeidsgiver(arbeidsgiverVarsler[arbeidsgiver.id].orEmpty()),
+                dialogmotedeltakerBehandler = behandlere[mote.id]?.let { behandler ->
+                    val varsler = behandlerVarsler[behandler.id].orEmpty().map { varsel ->
+                        varsel.toDialogmotedeltakerBehandlerVarsel(behandlerSvar[varsel.id].orEmpty())
+                    }
+                    behandler.toDialogmotedeltakerBehandler(varsler)
+                },
+                dialogmoteTidStedList = tidSteder[mote.id].orEmpty().map { it.toDialogmoteTidSted() },
+                referatList = referater[mote.id].orEmpty().map { referat ->
+                    referat.toReferat(
+                        andreDeltakere = andreDeltakere[referat.id].orEmpty().map { it.toDialogmoteDeltakerAnnen() },
+                        motedeltakerArbeidstakerId = arbeidstaker.id,
+                        motedeltakerArbeidsgiverId = arbeidsgiver.id,
+                    )
+                },
+            )
+        }
+    }
+
+    private fun <T> Connection.queryByIds(query: String, ids: List<Int>, mapRow: ResultSet.() -> T): List<T> {
+        if (ids.isEmpty()) return emptyList()
+
+        val idArray = createArrayOf("integer", ids.toTypedArray())
+        try {
+            return prepareStatement(query).use { statement ->
+                statement.setArray(1, idArray)
+                statement.executeQuery().use { it.toList(mapRow) }
+            }
+        } finally {
+            idArray.free()
+        }
+    }
 
     private fun Connection.getMotedeltakerArbeidsgiver(moteId: Int): DialogmotedeltakerArbeidsgiver {
         val arbeidsgiver = this.getPMotedeltakerArbeidsgiver(moteId)
@@ -372,16 +418,16 @@ class MoteRepository(private val database: DatabaseInterface) : IMoteRepository 
 
         private const val GET_DIALOGMOTER_FOR_PERSONIDENT_QUERY =
             """
-                SELECT *
-                FROM MOTE
-                INNER JOIN MOTEDELTAKER_ARBEIDSTAKER on MOTEDELTAKER_ARBEIDSTAKER.mote_id = MOTE.id
-                WHERE personident = ?
-                ORDER BY MOTE.created_at DESC
+                SELECT m.id, m.uuid, m.created_at, m.updated_at, m.status, m.opprettet_av, m.tildelt_veileder_ident, m.tildelt_enhet
+                FROM MOTE m
+                INNER JOIN MOTEDELTAKER_ARBEIDSTAKER a ON a.mote_id = m.id
+                WHERE a.personident = ?
+                ORDER BY m.created_at DESC
             """
 
         private const val GET_DIALOGMOTER_FOR_ENHET =
             """
-                SELECT *
+                SELECT id, uuid, created_at, updated_at, status, opprettet_av, tildelt_veileder_ident, tildelt_enhet
                 FROM MOTE
                 WHERE tildelt_enhet = ?
                 ORDER BY MOTE.created_at DESC
@@ -389,15 +435,98 @@ class MoteRepository(private val database: DatabaseInterface) : IMoteRepository 
 
         private const val GET_UNFINISHED_MOTER_FOR_ENHET =
             """
-                SELECT *
+                SELECT id, uuid, created_at, updated_at, status, opprettet_av, tildelt_veileder_ident, tildelt_enhet
                 FROM MOTE
                 WHERE tildelt_enhet = ? AND status IN ('INNKALT', 'NYTT_TID_STED', 'ENDRET')
                 ORDER BY MOTE.created_at DESC
             """
 
+        private const val GET_ARBEIDSTAKERE_FOR_MOTER =
+            """
+                SELECT id, uuid, created_at, updated_at, mote_id, personident
+                FROM MOTEDELTAKER_ARBEIDSTAKER
+                WHERE mote_id = ANY(?)
+            """
+
+        private const val GET_ARBEIDSGIVERE_FOR_MOTER =
+            """
+                SELECT id, uuid, created_at, updated_at, mote_id, virksomhetsnummer
+                FROM MOTEDELTAKER_ARBEIDSGIVER
+                WHERE mote_id = ANY(?)
+            """
+
+        private const val GET_AKTIVE_BEHANDLERE_FOR_MOTER =
+            """
+                SELECT DISTINCT ON (mote_id) id, uuid, created_at, updated_at, mote_id, personident,
+                       behandler_ref, behandler_navn, behandler_kontor, behandler_type, mottar_referat, deltatt
+                FROM MOTEDELTAKER_BEHANDLER
+                WHERE mote_id = ANY(?)
+                ORDER BY mote_id, created_at DESC, id DESC
+            """
+
+        private const val GET_TID_STED_FOR_MOTER =
+            """
+                SELECT id, uuid, created_at, updated_at, mote_id, sted, tid, videolink
+                FROM TID_STED
+                WHERE mote_id = ANY(?)
+            """
+
+        private const val GET_REFERATER_FOR_MOTER =
+            """
+                SELECT id, uuid, created_at, updated_at, mote_id, digitalt, begrunnelse_endring, situasjon,
+                       konklusjon, arbeidstaker_oppgave, arbeidsgiver_oppgave, veileder_oppgave, behandler_oppgave,
+                       narmeste_leder_navn, document, pdf_id, journalpost_id, lest_dato_arbeidstaker,
+                       lest_dato_arbeidsgiver, brev_bestilling_id, brev_bestilt_tidspunkt, ferdigstilt
+                FROM MOTE_REFERAT
+                WHERE mote_id = ANY(?)
+                ORDER BY mote_id, created_at DESC
+            """
+
+        private const val GET_VARSLER_FOR_ARBEIDSTAKERE =
+            """
+                SELECT id, uuid, created_at, updated_at, motedeltaker_arbeidstaker_id, varseltype, digitalt, pdf_id,
+                       status, lest_dato, fritekst, document, journalpost_id, brev_bestilling_id, brev_bestilt_tidspunkt,
+                       svar_type, svar_tekst, svar_tidspunkt, svar_published_to_kafka_at
+                FROM MOTEDELTAKER_ARBEIDSTAKER_VARSEL
+                WHERE motedeltaker_arbeidstaker_id = ANY(?)
+                ORDER BY motedeltaker_arbeidstaker_id, created_at DESC
+            """
+
+        private const val GET_VARSLER_FOR_ARBEIDSGIVERE =
+            """
+                SELECT id, uuid, created_at, updated_at, motedeltaker_arbeidsgiver_id, varseltype, pdf_id, status,
+                       lest_dato, fritekst, document, svar_type, svar_tekst, svar_tidspunkt, svar_published_to_kafka_at
+                FROM MOTEDELTAKER_ARBEIDSGIVER_VARSEL
+                WHERE motedeltaker_arbeidsgiver_id = ANY(?)
+                ORDER BY motedeltaker_arbeidsgiver_id, created_at DESC
+            """
+
+        private const val GET_VARSLER_FOR_BEHANDLERE =
+            """
+                SELECT id, uuid, created_at, updated_at, motedeltaker_behandler_id, varseltype, pdf_id, status, fritekst, document
+                FROM MOTEDELTAKER_BEHANDLER_VARSEL
+                WHERE motedeltaker_behandler_id = ANY(?)
+                ORDER BY motedeltaker_behandler_id, created_at DESC
+            """
+
+        private const val GET_SVAR_FOR_BEHANDLERVARSLER =
+            """
+                SELECT id, uuid, created_at, motedeltaker_behandler_varsel_id, svar_type, svar_tekst, msg_id, svar_published_to_kafka_at
+                FROM MOTEDELTAKER_BEHANDLER_VARSEL_SVAR
+                WHERE motedeltaker_behandler_varsel_id = ANY(?)
+                ORDER BY motedeltaker_behandler_varsel_id, created_at DESC
+            """
+
+        private const val GET_ANDRE_DELTAKERE_FOR_REFERATER =
+            """
+                SELECT id, uuid, created_at, updated_at, mote_referat_id, funksjon, navn
+                FROM MOTEDELTAKER_ANNEN
+                WHERE mote_referat_id = ANY(?)
+            """
+
         private const val GET_UNFINISHED_MOTER_FOR_VEILEDER =
             """
-                SELECT *
+                SELECT id, uuid, created_at, updated_at, status, opprettet_av, tildelt_veileder_ident, tildelt_enhet
                 FROM MOTE
                 WHERE tildelt_veileder_ident = ? AND status IN ('INNKALT', 'NYTT_TID_STED', 'ENDRET')
                 ORDER BY MOTE.created_at DESC
@@ -518,7 +647,8 @@ class MoteRepository(private val database: DatabaseInterface) : IMoteRepository 
 
         private const val FIND_OUTDATED_MOTER =
             """
-                SELECT m.* from MOTE m 
+                SELECT m.id, m.uuid, m.created_at, m.updated_at, m.status, m.opprettet_av, m.tildelt_veileder_ident, m.tildelt_enhet
+                FROM MOTE m
                     INNER JOIN MOTE_STATUS_ENDRET s1 ON (m.id = s1.mote_id) 
                     INNER JOIN TID_STED t1 ON (m.id = t1.mote_id)
                 WHERE s1.created_at = (SELECT max(s2.created_at) FROM MOTE_STATUS_ENDRET s2 WHERE s2.mote_id = m.id)
