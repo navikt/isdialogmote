@@ -173,6 +173,7 @@ class DialogmoteService(
             }
             createAndSendVarsel(
                 connection = transaction.connection,
+                dialogmoteId = createdDialogmoteIdentifiers.dialogmoteIdPair.first,
                 arbeidstakerId = createdDialogmoteIdentifiers.motedeltakerArbeidstakerIdPair.first,
                 arbeidstakernavn = arbeidstakernavn,
                 arbeidsgiverId = createdDialogmoteIdentifiers.motedeltakerArbeidsgiverIdPair.first,
@@ -262,6 +263,7 @@ class DialogmoteService(
             )
             createAndSendVarsel(
                 connection = transaction.connection,
+                dialogmoteId = avlystDialogmote.id,
                 arbeidstakerId = avlystDialogmote.arbeidstaker.id,
                 arbeidstakernavn = arbeidstakernavn,
                 arbeidsgiverId = avlystDialogmote.arbeidsgiver.id,
@@ -354,6 +356,7 @@ class DialogmoteService(
             )
             createAndSendVarsel(
                 connection = transaction.connection,
+                dialogmoteId = endretDialogmote.id,
                 arbeidstakerId = endretDialogmote.arbeidstaker.id,
                 arbeidsgiverId = endretDialogmote.arbeidsgiver.id,
                 behandlerId = endretDialogmote.behandler?.id,
@@ -471,6 +474,7 @@ class DialogmoteService(
             )
             createAndSendVarsel(
                 connection = connection,
+                dialogmoteId = endretDialogmote.id,
                 arbeidstakerId = endretDialogmote.arbeidstaker.id,
                 arbeidsgiverId = endretDialogmote.arbeidsgiver.id,
                 behandlerId = null,
@@ -668,6 +672,7 @@ class DialogmoteService(
 
     private suspend fun createAndSendVarsel(
         connection: Connection,
+        dialogmoteId: Int,
         arbeidstakerId: Int,
         arbeidsgiverId: Int,
         behandlerId: Int?,
@@ -746,6 +751,7 @@ class DialogmoteService(
 
         if (!isDialogmoteTidPassed) {
             varselService.sendVarsel(
+                dialogmoteId = dialogmoteId,
                 varselType = varselType,
                 isDigitalVarselEnabledForArbeidstaker = digitalArbeidstakerVarsling,
                 arbeidstakerPersonIdent = arbeidstakerPersonIdent,
@@ -920,6 +926,7 @@ class DialogmoteService(
                 dialogmote = dialogmote
             )
             varselService.sendVarsel(
+                dialogmoteId = dialogmote.id,
                 varselType = MotedeltakerVarselType.REFERAT,
                 isDigitalVarselEnabledForArbeidstaker = digitalVarsling,
                 arbeidstakerPersonIdent = dialogmote.arbeidstaker.personident,
@@ -1022,6 +1029,7 @@ class DialogmoteService(
             }
 
             varselService.sendVarsel(
+                dialogmoteId = dialogmote.id,
                 varselType = MotedeltakerVarselType.REFERAT,
                 isDigitalVarselEnabledForArbeidstaker = digitalVarsling,
                 arbeidstakerPersonIdent = dialogmote.arbeidstaker.personident,

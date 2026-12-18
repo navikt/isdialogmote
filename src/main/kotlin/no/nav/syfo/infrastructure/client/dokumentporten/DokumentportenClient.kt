@@ -42,6 +42,7 @@ class DokumentportenClient(
      * @exception DokumentportenClientException if there is an error during the sending process
      * */
     suspend fun sendDocument(
+        dialogmoteId: Int,
         document: DokumentportenDocumentRequestDTO,
         token: String,
         callId: String,
@@ -51,7 +52,8 @@ class DokumentportenClient(
             token = token
         )?.accessToken ?: throw DokumentportenClientException(
             "No token was found",
-            document.documentId.toString()
+            document.documentId.toString(),
+            dialogmoteId,
         )
         val requestUrl = "$baseUrl/$DOKUMENTPORTEN_DOCUMENT_PATH"
 
@@ -68,11 +70,12 @@ class DokumentportenClient(
                 throw DokumentportenClientException(
                     "Received status code ${res.status.value} ${res.status.description}",
                     document.documentId.toString(),
+                    dialogmoteId,
                 )
             }
         }.getOrElse { e ->
             logger.error(
-                e.message,
+                "Error sending document to Dokumentporten: dialogmoteId=$dialogmoteId, documentId=${document.documentId}",
                 callIdArgument(callId),
                 e
             )
@@ -81,11 +84,13 @@ class DokumentportenClient(
                 is ResponseException -> throw DokumentportenClientException(
                     "Received status code ${e.response.status.value} ${e.response.status.description}",
                     document.documentId.toString(),
+                    dialogmoteId,
                     e
                 )
                 else -> throw DokumentportenClientException(
                     "Failed to send document to Dokumentporten: ${e.message}",
                     document.documentId.toString(),
+                    dialogmoteId,
                     e
                 )
             }
@@ -97,9 +102,10 @@ class DokumentportenClient(
         private val logger = LoggerFactory.getLogger(DokumentportenClient::class.java)
     }
 
-    class DokumentportenClientException(message: String, val documentId: String) :
-        RuntimeException("Error sending document to Dokumentporten: $message, documentId: $documentId") {
-        constructor(message: String, documentId: String, cause: Throwable) : this(message, documentId) {
+    class DokumentportenClientException(message: String, val documentId: String, val dialogmoteId: Int) :
+        RuntimeException("Error sending document to Dokumentporten: $message, documentId: $documentId, dialogmoteId: $dialogmoteId") {
+        constructor(message: String, documentId: String, dialogmoteId: Int, cause: Throwable) :
+            this(message, documentId, dialogmoteId) {
             initCause(cause)
         }
     }
