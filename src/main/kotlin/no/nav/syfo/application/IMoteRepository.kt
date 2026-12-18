@@ -14,8 +14,8 @@ import java.util.UUID
 
 interface IMoteRepository {
     fun getMote(moteUUID: UUID): Dialogmote
-    fun getMoterFor(personident: Personident): List<Dialogmote>
-    fun getDialogmoteList(enhetNr: EnhetNr): List<Dialogmote>
+    fun getMoterForPersonident(personident: Personident): List<Dialogmote>
+    fun getMoterForEnhet(enhetNr: EnhetNr): List<Dialogmote>
     fun getUnfinishedMoterForEnhet(enhetNr: EnhetNr): List<Dialogmote>
     fun getUnfinishedMoterForVeileder(veilederIdent: String): List<Dialogmote>
     fun getMotedeltakerArbeidstaker(moteId: Int): DialogmotedeltakerArbeidstaker

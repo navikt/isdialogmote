@@ -69,10 +69,10 @@ class DialogmoteService(
         moteRepository.getMote(moteUUID)
 
     fun getDialogmoteList(personident: Personident): List<Dialogmote> =
-        moteRepository.getMoterFor(personident)
+        moteRepository.getMoterForPersonident(personident)
 
     fun getDialogmoteList(enhetNr: EnhetNr): List<Dialogmote> =
-        moteRepository.getDialogmoteList(enhetNr)
+        moteRepository.getMoterForEnhet(enhetNr)
 
     fun getDialogmoteUnfinishedList(enhetNr: EnhetNr): List<Dialogmote> =
         moteRepository.getUnfinishedMoterForEnhet(enhetNr)
