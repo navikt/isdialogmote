@@ -171,13 +171,11 @@ fun Application.apiModule(
                 dialogmoteService = dialogmoteService,
                 dialogmotedeltakerService = dialogmotedeltakerService,
                 pdlClient = pdlClient,
-                pdfRepository = pdfRepository
             )
             registerNarmestelederBrevApi(
                 dialogmoteService = dialogmoteService,
                 dialogmotedeltakerService = dialogmotedeltakerService,
                 narmesteLederAccessService = narmesteLederTilgangService,
-                pdfRepository = pdfRepository,
             )
         }
     }

@@ -12,6 +12,7 @@ import no.nav.syfo.api.dto.NewReferatDTO
 import no.nav.syfo.api.dto.toNewDialogmote
 import no.nav.syfo.api.dto.toNewReferat
 import no.nav.syfo.application.exception.ConflictException
+import no.nav.syfo.application.exception.PdfGoneException
 import no.nav.syfo.domain.Personident
 import no.nav.syfo.domain.EnhetNr
 import no.nav.syfo.domain.Virksomhetsnummer
@@ -47,9 +48,16 @@ import no.nav.syfo.infrastructure.database.updateMoteTidSted
 import no.nav.syfo.infrastructure.database.updateMoteTildeltVeileder
 import no.nav.syfo.infrastructure.database.updateMotedeltakerBehandler
 import no.nav.syfo.infrastructure.database.updateReferat
+import net.logstash.logback.argument.StructuredArguments
+import no.nav.syfo.api.callIdArgument
+import no.nav.syfo.domain.dialogmote.DialogmotedeltakerArbeidsgiverVarsel
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.time.LocalDateTime
 import java.util.*
+
+private val log: Logger = LoggerFactory.getLogger(DialogmoteService::class.java)
 
 class DialogmoteService(
     private val transactionManager: ITransactionManager,
@@ -719,6 +727,7 @@ class DialogmoteService(
             fritekst = fritekstArbeidsgiver,
             sendAltinn = narmesteLeder == null,
             document = documentArbeidsgiver,
+            mottakerNavn = narmesteLeder?.narmesteLederNavn ?: narmesteLeder?.virksomhetsnavn,
         )
         val behandlerVarselIdPair = behandlerId?.let {
             val (pdfBehandlerId, _) = pdfRepository.createPdf(
@@ -1080,6 +1089,69 @@ class DialogmoteService(
         }
 
         return moteDeltagerArbeidsgiverVarsel ?: ferdigReferat!!
+    }
+
+    suspend fun generateBrevPdf(
+        callId: String,
+        brevUuid: UUID,
+        varselType: MotedeltakerVarselType,
+        document: List<DocumentComponentDTO>,
+        datoSendt: LocalDateTime,
+        mottakerNavn: String? = null,
+        mottakerFodselsnummer: String? = null,
+    ): ByteArray {
+        check(document.isNotEmpty()) { "Cannot generate PDF for brev with uuid=$brevUuid: document is empty" }
+
+        val pdf = when (varselType) {
+            MotedeltakerVarselType.INNKALT -> pdfGenClient.pdfInnkalling(
+                callId = callId,
+                mottakerNavn = mottakerNavn,
+                mottakerFodselsnummer = mottakerFodselsnummer,
+                pdfContent = document,
+                datoSendt = datoSendt,
+            )
+            MotedeltakerVarselType.AVLYST -> pdfGenClient.pdfAvlysning(
+                callId = callId,
+                mottakerNavn = mottakerNavn,
+                mottakerFodselsnummer = mottakerFodselsnummer,
+                pdfContent = document,
+                datoSendt = datoSendt,
+            )
+            MotedeltakerVarselType.NYTT_TID_STED,
+            MotedeltakerVarselType.ENDRET -> pdfGenClient.pdfEndringTidSted(
+                callId = callId,
+                mottakerNavn = mottakerNavn,
+                mottakerFodselsnummer = mottakerFodselsnummer,
+                pdfContent = document,
+                datoSendt = datoSendt,
+            )
+            MotedeltakerVarselType.REFERAT -> pdfGenClient.pdfReferat(
+                callId = callId,
+                pdfContent = document,
+                datoSendt = datoSendt,
+            )
+        }
+        return pdf ?: throw RuntimeException("Failed to generate PDF for brev with uuid=$brevUuid")
+    }
+
+    // TODO: Remove when no arbeidsgiver varsler without mottakerNavn are accessible anymore
+    suspend fun getStoredArbeidsgiverBrevPdf(
+        callId: String,
+        brev: DialogmotedeltakerArbeidsgiverVarsel,
+    ): ByteArray {
+        val storedPdf = pdfRepository.getPdf(brev.pdfId)
+        log.info(
+            "Serving stored PDF for arbeidsgiver brev without mottakerNavn: {}, {}, {}, {}, {}",
+            StructuredArguments.keyValue("brevUuid", brev.uuid.toString()),
+            StructuredArguments.keyValue("varselType", brev.varselType.name),
+            StructuredArguments.keyValue("brevCreatedAt", brev.createdAt.toString()),
+            StructuredArguments.keyValue("pdfCreatedAt", storedPdf.createdAt.toString()),
+            callIdArgument(callId),
+        )
+        if (storedPdf.pdf.isEmpty()) {
+            throw PdfGoneException("Stored PDF for arbeidsgiver brev with uuid=${brev.uuid} has been removed")
+        }
+        return storedPdf.pdf
     }
 
     private suspend fun isDigitalVarselEnabled(

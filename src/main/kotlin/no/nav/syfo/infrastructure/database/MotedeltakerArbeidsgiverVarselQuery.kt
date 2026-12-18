@@ -25,7 +25,8 @@ const val queryCreateMotedeltakerVarselArbeidsgiver =
         status, 
         fritekst,
         altinn_sent_at,
-        document) VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb) RETURNING id
+        document,
+        mottaker_navn) VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?) RETURNING id
     """
 
 private val mapper = configuredJacksonMapper()
@@ -40,6 +41,7 @@ fun Connection.createMotedeltakerVarselArbeidsgiver(
     fritekst: String,
     sendAltinn: Boolean,
     document: List<DocumentComponentDTO>,
+    mottakerNavn: String?,
 ): Pair<Int, UUID> {
     val now = Timestamp.from(Instant.now())
     val nowUTC = nowUTC()
@@ -60,6 +62,7 @@ fun Connection.createMotedeltakerVarselArbeidsgiver(
             it.setNull(9, Types.TIMESTAMP)
         }
         it.setObject(10, mapper.writeValueAsString(document))
+        it.setString(11, mottakerNavn)
         it.executeQuery().toList { getInt("id") }
     }
 
@@ -202,6 +205,7 @@ fun ResultSet.toPMotedeltakerArbeidsgiverVarsel(): PMotedeltakerArbeidsgiverVars
         lestDato = getTimestamp("lest_dato")?.toLocalDateTime(),
         fritekst = getString("fritekst"),
         document = mapper.readValue(getString("document"), object : TypeReference<List<DocumentComponentDTO>>() {}),
+        mottakerNavn = getString("mottaker_navn"),
         svarType = getString("svar_type"),
         svarTekst = getString("svar_tekst"),
         svarTidspunkt = getTimestamp("svar_tidspunkt")?.toLocalDateTime(),

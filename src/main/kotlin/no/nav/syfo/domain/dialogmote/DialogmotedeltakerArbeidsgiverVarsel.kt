@@ -22,6 +22,7 @@ data class DialogmotedeltakerArbeidsgiverVarsel(
     override val lestDatoArbeidsgiver: LocalDateTime?,
     val fritekst: String,
     override val document: List<DocumentComponentDTO>,
+    val mottakerNavn: String?,
     val svarType: DialogmoteSvarType?,
     val svarTekst: String?,
     val svarTidspunkt: LocalDateTime?,

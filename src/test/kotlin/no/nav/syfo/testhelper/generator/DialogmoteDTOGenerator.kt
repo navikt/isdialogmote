@@ -142,7 +142,7 @@ fun generateMotedeltakerArbeidsgiverDTO(
 ) = NewDialogmotedeltakerArbeidsgiverDTO(
     virksomhetsnummer = virksomhetsnummer,
     fritekstInnkalling = "Ipsum lorum arbeidsgiver",
-    innkalling = emptyList(),
+    innkalling = generateDocumentComponentList(),
 )
 
 fun generateMotedeltakerBehandlerDTO() = NewDialogmotedeltakerBehandlerDTO(
