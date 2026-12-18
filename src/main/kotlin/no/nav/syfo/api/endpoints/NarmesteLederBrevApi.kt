@@ -105,15 +105,19 @@ fun Route.registerNarmestelederBrevApi(
                 )
 
                 if (hasAccessToBrev && !isBrevExpired) {
-                    val (varselType, datoSendt) = brev.varselTypeAndDatoSendt()
-                    val pdf = dialogmoteService.generateBrevPdf(
-                        callId = callId,
-                        brevUuid = brevUuid,
-                        varselType = varselType,
-                        document = brev.document,
-                        datoSendt = datoSendt,
-                        mottakerNavn = (brev as? DialogmotedeltakerArbeidsgiverVarsel)?.mottakerNavn,
-                    )
+                    val pdf = if (brev is DialogmotedeltakerArbeidsgiverVarsel && brev.mottakerNavn == null) {
+                        dialogmoteService.getStoredArbeidsgiverBrevPdf(callId = callId, brev = brev)
+                    } else {
+                        val (varselType, datoSendt) = brev.varselTypeAndDatoSendt()
+                        dialogmoteService.generateBrevPdf(
+                            callId = callId,
+                            brevUuid = brevUuid,
+                            varselType = varselType,
+                            document = brev.document,
+                            datoSendt = datoSendt,
+                            mottakerNavn = (brev as? DialogmotedeltakerArbeidsgiverVarsel)?.mottakerNavn,
+                        )
+                    }
                     call.respond(PdfContent(pdf))
                 } else {
                     val accessDeniedMessage = "Denied access to pdf for brev with uuid $brevUuid"

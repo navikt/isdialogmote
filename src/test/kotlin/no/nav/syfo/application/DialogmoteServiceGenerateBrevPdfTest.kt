@@ -5,9 +5,12 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import no.nav.syfo.application.exception.PdfGoneException
+import no.nav.syfo.domain.dialogmote.DialogmotedeltakerArbeidsgiverVarsel
 import no.nav.syfo.domain.dialogmote.DocumentComponentDTO
 import no.nav.syfo.domain.dialogmote.MotedeltakerVarselType
 import no.nav.syfo.infrastructure.client.pdfgen.PdfGenClient
+import no.nav.syfo.infrastructure.database.model.PPdf
 import no.nav.syfo.testhelper.UserConstants.ARBEIDSTAKER_FNR
 import no.nav.syfo.testhelper.generator.generateDocumentComponentList
 import org.junit.jupiter.api.BeforeEach
@@ -20,6 +23,7 @@ import kotlin.test.assertContentEquals
 class DialogmoteServiceGenerateBrevPdfTest {
 
     private val pdfGenClient = mockk<PdfGenClient>()
+    private val pdfRepository = mockk<IPdfRepository>()
 
     private val dialogmoteService = DialogmoteService(
         transactionManager = mockk(),
@@ -32,7 +36,7 @@ class DialogmoteServiceGenerateBrevPdfTest {
         kontaktinformasjonClient = mockk(),
         varselService = mockk(),
         pdlClient = mockk(),
-        pdfRepository = mockk(),
+        pdfRepository = pdfRepository,
         avventRepository = mockk(),
     )
 
@@ -46,7 +50,7 @@ class DialogmoteServiceGenerateBrevPdfTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(pdfGenClient)
+        clearMocks(pdfGenClient, pdfRepository)
     }
 
     @Test
@@ -111,6 +115,68 @@ class DialogmoteServiceGenerateBrevPdfTest {
             generate(MotedeltakerVarselType.INNKALT)
         }
     }
+
+    @Test
+    fun `getStoredArbeidsgiverBrevPdf returns stored pdf`() {
+        coEvery { pdfRepository.getPdf(storedPdfId) } returns storedPdf(pdf)
+
+        val result = runBlocking {
+            dialogmoteService.getStoredArbeidsgiverBrevPdf(callId = callId, brev = arbeidsgiverVarselWithoutMottakerNavn)
+        }
+
+        assertContentEquals(pdf, result)
+        coVerify(exactly = 0) { pdfGenClient.pdfInnkalling(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `getStoredArbeidsgiverBrevPdf throws PdfGoneException when stored pdf is empty`() {
+        coEvery { pdfRepository.getPdf(storedPdfId) } returns storedPdf(byteArrayOf())
+
+        assertThrows<PdfGoneException> {
+            runBlocking {
+                dialogmoteService.getStoredArbeidsgiverBrevPdf(callId = callId, brev = arbeidsgiverVarselWithoutMottakerNavn)
+            }
+        }
+    }
+
+    @Test
+    fun `getStoredArbeidsgiverBrevPdf throws when stored pdf is missing`() {
+        coEvery { pdfRepository.getPdf(storedPdfId) } throws RuntimeException("No pdf found")
+
+        assertThrows<RuntimeException> {
+            runBlocking {
+                dialogmoteService.getStoredArbeidsgiverBrevPdf(callId = callId, brev = arbeidsgiverVarselWithoutMottakerNavn)
+            }
+        }
+    }
+
+    private val storedPdfId = 42
+
+    private val arbeidsgiverVarselWithoutMottakerNavn = DialogmotedeltakerArbeidsgiverVarsel(
+        id = 1,
+        uuid = brevUuid,
+        createdAt = datoSendt,
+        updatedAt = datoSendt,
+        motedeltakerArbeidsgiverId = 1,
+        varselType = MotedeltakerVarselType.INNKALT,
+        pdfId = storedPdfId,
+        status = "OK",
+        lestDatoArbeidsgiver = null,
+        fritekst = "",
+        document = document,
+        mottakerNavn = null,
+        svarType = null,
+        svarTekst = null,
+        svarTidspunkt = null,
+    )
+
+    private fun storedPdf(bytes: ByteArray) = PPdf(
+        id = storedPdfId,
+        uuid = UUID.randomUUID(),
+        createdAt = datoSendt,
+        updatedAt = datoSendt,
+        pdf = bytes,
+    )
 
     private fun generate(
         varselType: MotedeltakerVarselType,

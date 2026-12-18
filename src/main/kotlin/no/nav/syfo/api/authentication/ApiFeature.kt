@@ -20,6 +20,7 @@ import no.nav.syfo.api.getBearerHeader
 import no.nav.syfo.api.getCallId
 import no.nav.syfo.api.getConsumerId
 import no.nav.syfo.application.exception.ConflictException
+import no.nav.syfo.application.exception.PdfGoneException
 import no.nav.syfo.common.tilgangskontroll.TilgangDeniedException
 import no.nav.syfo.domain.Personident
 import no.nav.syfo.metric.METRICS_REGISTRY
@@ -119,7 +120,7 @@ fun Application.installStatusPages() {
             val logExceptionMessage = "Caught exception: ${cause.message}, callId=$callId, consumerClientId=$consumerId"
             val log = call.application.log
             when (cause) {
-                is TilgangDeniedException, is ConflictException -> {
+                is TilgangDeniedException, is ConflictException, is PdfGoneException -> {
                     log.warn(logExceptionMessage, cause)
                 }
                 else -> {
@@ -141,6 +142,9 @@ fun Application.installStatusPages() {
                 }
                 is ConflictException -> {
                     HttpStatusCode.Conflict
+                }
+                is PdfGoneException -> {
+                    HttpStatusCode.Gone
                 }
                 else -> {
                     isUnexpectedException = true

@@ -456,6 +456,60 @@ class NarmesteLederBrevTest {
                 assertEquals(0, nlBrevList.size)
             }
         }
+
+        @Test
+        fun `Should return stored pdf for arbeidsgiver brev without mottakerNavn, and Gone when stored pdf is empty`() {
+            testApplication {
+                val client = setupApiAndClient(
+                    esyfovarselProducer = esyfovarselProducerMock,
+                )
+                client.postMote(validTokenVeileder, newDialogmoteDTO)
+
+                val brevUuid = client.get(narmesteLederBrevApiBasePath) {
+                    bearerAuth(validTokenSelvbetjening)
+                    header(NAV_PERSONIDENT_HEADER, ARBEIDSTAKER_FNR.value)
+                    contentType(ContentType.Application.Json)
+                }.body<List<NarmesteLederBrevDTO>>().first().uuid
+                val pdfUrl = "$narmesteLederBrevApiBasePath/$brevUuid$narmesteLederBrevApiPdfPath"
+
+                val storedPdf = byteArrayOf(0x25, 0x50, 0x44, 0x46)
+                setArbeidsgiverVarselWithoutMottakerNavn(brevUuid = brevUuid, storedPdf = storedPdf)
+
+                client.get(pdfUrl) {
+                    bearerAuth(validTokenSelvbetjening)
+                }.apply {
+                    assertEquals(HttpStatusCode.OK, status)
+                    assertArrayEquals(storedPdf, bodyAsChannel().toByteArray())
+                }
+
+                setArbeidsgiverVarselWithoutMottakerNavn(brevUuid = brevUuid, storedPdf = byteArrayOf())
+
+                client.get(pdfUrl) {
+                    bearerAuth(validTokenSelvbetjening)
+                }.apply {
+                    assertEquals(HttpStatusCode.Gone, status)
+                }
+            }
+        }
+
+        private fun setArbeidsgiverVarselWithoutMottakerNavn(brevUuid: String, storedPdf: ByteArray) {
+            database.connection.use { connection ->
+                connection.prepareStatement(
+                    "UPDATE MOTEDELTAKER_ARBEIDSGIVER_VARSEL SET mottaker_navn = NULL WHERE uuid = ?"
+                ).use {
+                    it.setString(1, brevUuid)
+                    it.executeUpdate()
+                }
+                connection.prepareStatement(
+                    "UPDATE PDF SET pdf = ? WHERE id = (SELECT pdf_id FROM MOTEDELTAKER_ARBEIDSGIVER_VARSEL WHERE uuid = ?)"
+                ).use {
+                    it.setBytes(1, storedPdf)
+                    it.setString(2, brevUuid)
+                    assertEquals(1, it.executeUpdate())
+                }
+                connection.commit()
+            }
+        }
     }
 
     @Nested
