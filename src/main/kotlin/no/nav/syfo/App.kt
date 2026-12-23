@@ -83,16 +83,23 @@ fun main() {
     )
     val valkeyConfig = environment.valkeyConfig
     val cache = ValkeyStore(
-        JedisPool(
-            JedisPoolConfig(),
-            HostAndPort(valkeyConfig.host, valkeyConfig.port),
-            DefaultJedisClientConfig.builder()
-                .ssl(valkeyConfig.ssl)
-                .user(valkeyConfig.valkeyUsername)
-                .password(valkeyConfig.valkeyPassword)
-                .database(valkeyConfig.valkeyDB)
-                .build()
-        )
+        RedisClient.builder()
+            .poolConfig(ConnectionPoolConfig())
+            .hostAndPort(HostAndPort(valkeyConfig.host, valkeyConfig.port))
+            .clientConfig(
+                DefaultJedisClientConfig.builder()
+                    .autoNegotiateProtocol(false)
+                    .apply {
+                        if (valkeyConfig.ssl) {
+                            sslOptions(SslOptions.defaults())
+                        }
+                    }
+                    .user(valkeyConfig.valkeyUsername)
+                    .password(valkeyConfig.valkeyPassword)
+                    .database(valkeyConfig.valkeyDB)
+                    .build()
+            )
+            .build()
     )
 
     val azureAdV2Client = AzureAdV2Client(

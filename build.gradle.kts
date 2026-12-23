@@ -11,7 +11,7 @@ val hikariVersion = "7.1.0"
 val isdialogmoteSchemaVersion = "1.0.6"
 val jacksonDataTypeVersion = "2.22.4"
 val jacksonDatabindVersion = "3.2.4"
-val jedisVersion = "8.0.2"
+val jedisVersion = "8.1.0"
 val jsonVersion = "20260814"
 val kafkaVersion = "4.4.0"
 val ktorVersion = "3.6.2"
@@ -31,7 +31,7 @@ plugins {
     kotlin("jvm") version "2.4.21"
     id("com.gradleup.shadow") version "8.3.8"
     id("org.jlleitschuh.gradle.ktlint") version "11.6.1"
-    id("com.github.ben-manes.versions") version "0.67.0"
+    id("io.github.ben-manes.versions") version "0.67.0"
     id("com.adarshr.test-logger") version "4.0.0"
 }
 
@@ -123,7 +123,10 @@ dependencies {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
+    compilerOptions {
+        freeCompilerArgs.add("-Xconsistent-data-class-copy-visibility")
+    }
 }
 
 tasks {

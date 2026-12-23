@@ -11,10 +11,11 @@ import no.nav.syfo.infrastructure.database.TransactionManager
 import no.nav.syfo.infrastructure.database.repository.MoteRepository
 import no.nav.syfo.infrastructure.database.repository.PdfRepository
 import no.nav.syfo.testhelper.mock.*
+import redis.clients.jedis.ConnectionPoolConfig
 import redis.clients.jedis.DefaultJedisClientConfig
 import redis.clients.jedis.HostAndPort
-import redis.clients.jedis.JedisPool
-import redis.clients.jedis.JedisPoolConfig
+import redis.clients.jedis.RedisClient
+import redis.clients.jedis.SslOptions
 import java.util.*
 
 class ExternalMockEnvironment private constructor() {
@@ -25,14 +26,21 @@ class ExternalMockEnvironment private constructor() {
     val mockHttpClient = mockHttpClient(environment = environment)
     private val redisConfig = environment.valkeyConfig
     val redisCache = ValkeyStore(
-        JedisPool(
-            JedisPoolConfig(),
-            HostAndPort(redisConfig.host, redisConfig.port),
-            DefaultJedisClientConfig.builder()
-                .ssl(redisConfig.ssl)
-                .password(redisConfig.valkeyPassword)
-                .build()
-        )
+        RedisClient.builder()
+            .poolConfig(ConnectionPoolConfig())
+            .hostAndPort(HostAndPort(redisConfig.host, redisConfig.port))
+            .clientConfig(
+                DefaultJedisClientConfig.builder()
+                    .autoNegotiateProtocol(false)
+                    .apply {
+                        if (redisConfig.ssl) {
+                            sslOptions(SslOptions.defaults())
+                        }
+                    }
+                    .password(redisConfig.valkeyPassword)
+                    .build()
+            )
+            .build()
     )
 
     val tokendingsClient = TokendingsClient(
