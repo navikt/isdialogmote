@@ -19,4 +19,4 @@ fun LocalDate.isAfterOrEqual(date: LocalDate) = !this.isBefore(date)
 fun getGracePeriodStartDate() = LocalDate.now().minusMonths(4)
 
 fun LocalDateTime.toReadableString(): String =
-    this.format(DateTimeFormatter.ofPattern("dd. MMMM yyyy", Locale("no")))
+    this.format(DateTimeFormatter.ofPattern("dd. MMMM yyyy", Locale.of("no")))

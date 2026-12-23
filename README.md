@@ -28,7 +28,7 @@ the application that holds the most current information: [narmesteleder](https:/
 
 #### Requirements
 
-* JDK 21
+* JDK 25
 
 ### Build
 
